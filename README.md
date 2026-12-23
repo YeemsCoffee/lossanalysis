@@ -40,6 +40,7 @@ Short version: RDS PostgreSQL + AWS Elastic Beanstalk, configured via env vars.
 - **Historical dashboard** — trends, heatmaps, and day-by-day table across any date range
 - **Loss Drivers** — kitchen load threshold, cascade effect, problem items, order-size threshold
 - **Patterns** — day-of-week performance, weekday x hour hot spots, and store comparison
+- **Weekly Meeting** — the store meeting agenda, one page per store per week (Sunday to Saturday). On-target %, the three biggest over-target clusters and the longest ticket time fill in automatically; the rest is typed in and saved. Topics live in `app/meeting.py`. Managers assigned to a store can edit only that store.
 
 ## Environment variables
 

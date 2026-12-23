@@ -682,3 +682,79 @@ tr:hover td { background: var(--cream); }
   opacity: 0.75;
 }
 .sync-btn:hover { opacity: 0.9; }
+
+/* ---- Weekly meeting ---- */
+.meeting-bar {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+.meeting-week {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.meeting-week .field-input { width: auto; padding: 6px 10px; font-size: 14px; }
+.meeting-week button { font-family: inherit; cursor: pointer; }
+.meeting-row {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 8px 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--gray-light);
+}
+.section h2 + .meeting-row { border-top: none; }
+.meeting-topic label { font-weight: 800; color: var(--green); }
+.meeting-row .meta, .meeting-save .meta { font-size: 13px; color: var(--gray); }
+.meeting-mark {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 2px solid var(--gray-light);
+  border-radius: 8px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 15px;
+}
+.meeting-mark-static { font-size: 20px; }
+.meeting-note { display: block; resize: vertical; line-height: 1.5; }
+.meeting-note-static { white-space: pre-wrap; overflow-wrap: anywhere; }
+.meeting-figure {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.meeting-figure .big {
+  font-size: 36px;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.meeting-figure .big.ok { color: var(--green); }
+.meeting-figure .big.over { color: var(--red); }
+.meeting-subhead { font-weight: 800; color: var(--green); }
+.meeting-losses summary { cursor: pointer; }
+.meeting-losses { margin: 4px 0 14px; padding-left: 22px; }
+.meeting-losses li { margin-bottom: 6px; }
+.meeting-losses a, .meeting-figure a { color: var(--green); font-weight: 700; }
+.meeting-save {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 24px;
+  background: var(--cream);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+}
+.meeting-save .btn { width: auto; margin: 0; padding: 10px 28px; }
+@media (max-width: 700px) {
+  .meeting-row { grid-template-columns: minmax(0, 1fr); }
+}

@@ -11,7 +11,7 @@ import os
 import sqlite3
 import pandas as pd
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 from contextlib import contextmanager
 
 try:
@@ -180,6 +180,20 @@ def init_db():
             )
         """)
 
+        # Weekly meeting notes: one row per store, week and agenda topic.
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS meeting_entries (
+                location   TEXT NOT NULL,
+                week_start TEXT NOT NULL,
+                topic      TEXT NOT NULL,
+                mark       TEXT NOT NULL DEFAULT '',
+                note       TEXT NOT NULL DEFAULT '',
+                updated_by TEXT,
+                updated_at TEXT,
+                PRIMARY KEY (location, week_start, topic)
+            )
+        """)
+
         # Seed default settings
         if IS_POSTGRES:
             cur.execute("INSERT INTO settings (key, value) VALUES ('target_seconds', '294') ON CONFLICT DO NOTHING")
@@ -190,8 +204,25 @@ def init_db():
 
     # Add location column to existing tables if it doesn't already exist
     _migrate_add_location_columns()
+    _migrate_meeting_weeks_to_sunday()
 
     _schema_ready = True
+
+
+def _migrate_meeting_weeks_to_sunday():
+    """
+    Meeting weeks first ran Monday-Sunday, and notes are filed under the
+    week's first day. Refile any Monday week under the Sunday before it, or
+    those notes would no longer show up. Does nothing once they are moved.
+    """
+    with _get_cursor() as cur:
+        cur.execute("SELECT DISTINCT week_start FROM meeting_entries")
+        for week in [dict(r)["week_start"] for r in cur.fetchall()]:
+            day = datetime.strptime(week, "%Y-%m-%d")
+            if day.weekday() == 0:
+                cur.execute(
+                    _adapt("UPDATE meeting_entries SET week_start = ? WHERE week_start = ?"),
+                    ((day - timedelta(days=1)).strftime("%Y-%m-%d"), week))
 
 
 def _migrate_add_location_columns():
@@ -871,6 +902,41 @@ def get_tickets_df(from_date: str = None, to_date: str = None,
     df["source"]         = df["Order Source"].str.strip()
 
     return df
+
+
+# ---------------------------------------------------------------------------
+# Weekly meeting notes
+# ---------------------------------------------------------------------------
+
+def get_meeting_entries(location: str, week_start: str) -> dict:
+    """Saved notes for one store's week, as {topic: row}."""
+    _ensure_schema()
+    with _get_cursor() as cur:
+        cur.execute(_adapt("""
+            SELECT topic, mark, note, updated_by, updated_at
+              FROM meeting_entries
+             WHERE location = ? AND week_start = ?
+        """), (location, week_start))
+        return {dict(r)["topic"]: dict(r) for r in cur.fetchall()}
+
+
+def save_meeting_entries(location: str, week_start: str, entries: dict,
+                         updated_by: str):
+    """Upsert {topic: (mark, note)} for one store's week."""
+    _ensure_schema()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with _get_cursor() as cur:
+        for topic, (mark, note) in entries.items():
+            cur.execute(_adapt("""
+                INSERT INTO meeting_entries
+                    (location, week_start, topic, mark, note, updated_by, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (location, week_start, topic) DO UPDATE SET
+                    mark       = EXCLUDED.mark,
+                    note       = EXCLUDED.note,
+                    updated_by = EXCLUDED.updated_by,
+                    updated_at = EXCLUDED.updated_at
+            """), (location, week_start, topic, mark, note, updated_by, now))
 
 
 def get_known_order_sources() -> list:

@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Weekly Meeting · {{ location }} · Yeems Coffee{% endblock %}
+
+{% block content %}
+<div class="results-header">
+  <h1>Weekly Meeting</h1>
+  <div class="date">{{ location }} · {{ week_start.strftime('%b') }} {{ week_start.day }} – {{ week_end.strftime('%b') }} {{ week_end.day }}, {{ week_end.year }}{% if in_progress %} · week in progress{% endif %}</div>
+</div>
+
+<div class="meeting-bar">
+  <div class="location-tabs">
+    {% for loc in locations %}
+      <a href="{{ url_for('main.meeting', location=loc, week=week) }}"
+         class="location-tab {% if location == loc %}active{% endif %}">{{ loc }}</a>
+    {% endfor %}
+  </div>
+  <form method="get" action="{{ url_for('main.meeting') }}" class="meeting-week">
+    <input type="hidden" name="location" value="{{ location }}">
+    <a href="{{ url_for('main.meeting', location=location, week=prev_week) }}" class="location-tab">← Previous</a>
+    <input type="date" name="week" value="{{ week }}" max="{{ today }}" required
+           class="field-input" aria-label="Go to the week containing">
+    <button type="submit" class="location-tab">Go</button>
+    {% if next_week %}
+      <a href="{{ url_for('main.meeting', location=location, week=next_week) }}" class="location-tab">Next →</a>
+    {% endif %}
+  </form>
+</div>
+
+{% macro ticket_time() %}
+  {% if metrics %}
+    <div class="meeting-figure">
+      <span class="big {{ 'ok' if metrics.met else 'over' }}">{{ metrics.pct }}%</span>
+      <span>{{ '✅' if metrics.met else '❌' }} of tickets done within {{ target_fmt }} · goal {{ target_pct }}%<br>
+        {{ "{:,}".format(metrics.on_time) }} of {{ "{:,}".format(metrics.total) }} tickets · {{ metrics.days }} of 7 days have data</span>
+    </div>
+    <div class="meeting-subhead">Top 3 losses <span class="meta">biggest over-target clusters</span></div>
+    {% if metrics.losses %}
+      <ol class="meeting-losses">
+        {% for c in metrics.losses %}
+          <li>
+            <a href="{{ url_for('main.day', date=c.date, location=location) }}">{{ c.day }}, {{ c.start_time }} – {{ c.end_time }}</a>
+            <strong class="duration-cell over">{{ c.ticket_count }} tickets in a row</strong>
+            <span class="meta">avg {{ c.avg_fmt }} · max {{ c.max_fmt }}</span>
+            <details class="meta">
+              <summary>Show tickets</summary>
+              {% for t in c.tickets %}
+                <div>{{ t.time }} · {{ t.name }} · <strong>{{ t.duration_fmt }}</strong> · {{ t['items'] }}</div>
+              {% endfor %}
+            </details>
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <div class="meta">No clusters of 3 or more over-target tickets in a row this week.</div>
+    {% endif %}
+  {% else %}
+    <div class="meta">No ticket data for this week.</div>
+  {% endif %}
+{% endmacro %}
+
+{% macro longest() %}
+  {% if metrics %}
+    <div class="meeting-figure">
+      <span class="big {{ 'ok' if metrics.longest_met else 'over' }}">{{ metrics.longest_fmt }}</span>
+      <span>{{ '✅' if metrics.longest_met else '❌' }}
+        <a href="{{ url_for('main.day', date=metrics.slowest.date, location=location) }}">{{ metrics.slowest.day }}, {{ metrics.slowest.time }}</a>
+        · {{ metrics.slowest.name }} · {{ metrics.slowest.source }}<br>
+        <span class="meta">{{ metrics.slowest['items'] }}</span><br>
+        {{ metrics.past_longest }} ticket{{ '' if metrics.past_longest == 1 else 's' }} over 10 min</span>
+    </div>
+  {% else %}
+    <div class="meta">No ticket data for this week.</div>
+  {% endif %}
+{% endmacro %}
+
+<form method="post" action="{{ url_for('main.meeting') }}" id="meeting-form" autocomplete="off">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="location" value="{{ location }}">
+  <input type="hidden" name="week" value="{{ week }}">
+
+  {% for group in agenda %}
+    <div class="section">
+      <h2>{{ group.title }}</h2>
+      {% for t in group.topics %}
+        {% set saved = entries.get(t.key, {}) %}
+        {% set mark = saved.get('mark', '') %}
+        {% set note = saved.get('note', '') %}
+        <div class="meeting-row">
+          <div class="meeting-topic">
+            <label for="note_{{ t.key }}">{{ t.label }}</label>
+            {% if t.hint %}<div class="meta">{{ t.hint }}</div>{% endif %}
+            {% if t.marks %}
+              {% if can_edit %}
+                <input type="hidden" name="was_mark_{{ t.key }}" value="{{ mark }}">
+                <select name="mark_{{ t.key }}" class="meeting-mark" aria-label="{{ t.label }} status">
+                  <option value="">Status</option>
+                  {% for m in t.marks %}
+                    <option value="{{ m }}" {% if m == mark %}selected{% endif %}>{{ m }}</option>
+                  {% endfor %}
+                </select>
+              {% elif mark %}<div class="meeting-mark-static">{{ mark }}</div>{% endif %}
+            {% endif %}
+          </div>
+          <div>
+            {% if t.auto == 'ticket_time' %}{{ ticket_time() }}
+            {% elif t.auto == 'longest' %}{{ longest() }}{% endif %}
+            {% if can_edit %}
+              <textarea name="was_note_{{ t.key }}" hidden>{{ note }}</textarea>
+              <textarea id="note_{{ t.key }}" name="note_{{ t.key }}" rows="2"
+                        class="field-input meeting-note" placeholder="Notes">{{ note }}</textarea>
+            {% elif note %}<div class="meeting-note-static">{{ note }}</div>
+            {% elif not t.auto %}<div class="meta">No notes</div>{% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+  <div class="meeting-save">
+    <span class="meta">
+      {% if last_saved %}Last saved by {{ last_saved.updated_by }} · {{ last_saved.updated_at[:16] }}
+      {% else %}Nothing saved for this week yet{% endif %}
+    </span>
+    {% if can_edit %}<button type="submit" class="btn">Save notes</button>
+    {% else %}<span class="meta">Only {{ location }} managers can edit this page</span>{% endif %}
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Grow each box to fit its notes, and warn before leaving unsaved ones.
+  const form = document.getElementById('meeting-form');
+  const fit = el => { el.style.height = 'auto'; el.style.height = (el.scrollHeight + 4) + 'px'; };
+  form.querySelectorAll('.meeting-note').forEach(fit);
+  let dirty = false;
+  form.addEventListener('input', e => {
+    dirty = true;
+    if (e.target.classList.contains('meeting-note')) fit(e.target);
+  });
+  form.addEventListener('submit', () => { dirty = false; });
+  window.addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+</script>
+{% endblock %}

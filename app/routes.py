@@ -8,6 +8,7 @@ from .analysis import (
     parse_report, analyze_df, drop_excluded_items,
     fmt_time, fmt_hour,
 )
+from .meeting import week_start_for
 from .db import (
     save_day_tickets, get_tickets_df, get_date_bounds, get_distinct_dates,
     get_daily_summary, get_source_daily_summary, get_hourly_daily_summary,
@@ -21,6 +22,7 @@ from .db import (
     get_excluded_item_keywords, get_excluded_order_sources,
     get_excluded_ticket_summary, get_known_order_sources,
     EXCLUDED_ITEMS_KEY, EXCLUDED_SOURCES_KEY,
+    get_meeting_entries, save_meeting_entries,
 )
 import io
 import json
@@ -285,18 +287,18 @@ def _date_presets(from_date, to_date, earliest, latest):
     label lies. A preset covering days with no tickets lands on the empty
     state, which keeps the picker on screen so the next one is one click away.
 
-    "This week" runs Monday to today, matching how a week is talked about in
-    the store rather than a rolling seven days.
+    "This week" runs Sunday to today, the same week the Meeting page uses,
+    rather than a rolling seven days.
     """
     today     = date.today()
     yesterday = today - timedelta(days=1)
-    monday    = today - timedelta(days=today.weekday())
+    sunday    = week_start_for(today)
 
     ranges = [
         ("Today",        today,                     today),
         ("Yesterday",    yesterday,                 yesterday),
-        ("This week",    monday,                    today),
-        ("Last week",    monday - timedelta(days=7), monday - timedelta(days=1)),
+        ("This week",    sunday,                    today),
+        ("Last week",    sunday - timedelta(days=7), sunday - timedelta(days=1)),
         ("Month to date", today.replace(day=1),      today),
         ("Last 30 days", today - timedelta(days=29), today),
         # Not "All": the location tabs directly above already have an All.
@@ -705,6 +707,74 @@ def trends():
     trend  = monthly_trend(rows, p90, target_pct, tgt, lines=lines)
     charts = {k: json.dumps(v) for k, v in trend["chart"].items()}
     return render_template("trends.html", trend=trend, charts=charts, **base)
+
+
+# ---------------------------------------------------------------------------
+# Weekly meeting
+# ---------------------------------------------------------------------------
+
+def _can_edit_meeting(location):
+    """Store managers write up their own store; everyone can read both."""
+    return (current_user.is_admin or not current_user.location
+            or current_user.location == location)
+
+
+@bp.route("/meeting", methods=["GET", "POST"])
+@login_required
+def meeting():
+    from .meeting import (
+        AGENDA, changed_entries, resolve_week, week_metrics, week_start_for,
+    )
+
+    start  = resolve_week(request.values.get("week"))
+    week   = start.isoformat()
+
+    if request.method == "POST":
+        location = request.form.get("location", "")
+        # Never guess the store on a write: a wrong guess files one store's
+        # notes under the other.
+        if location not in LOCATIONS:
+            abort(400)
+        if not _can_edit_meeting(location):
+            abort(403)
+        changed = changed_entries(request.form)
+        if changed:
+            save_meeting_entries(location, week, changed, current_user.name)
+            flash("Meeting notes saved.", "success")
+        else:
+            flash("Nothing had changed, so there was nothing to save.", "info")
+        return redirect(url_for("main.meeting", location=location, week=week))
+
+    location = request.args.get("location", "")
+    if location not in LOCATIONS:
+        location = (current_user.location if current_user.location in LOCATIONS
+                    else LOCATIONS[0])
+
+    targets     = get_targets()
+    entries     = get_meeting_entries(location, week)
+    this_week   = week_start_for(date.today())
+    return render_template(
+        "meeting.html",
+        agenda=AGENDA,
+        entries=entries,
+        last_saved=max(entries.values(), key=lambda e: e["updated_at"],
+                       default=None),
+        metrics=week_metrics(start, location, targets["target_seconds"],
+                             targets["target_pct"]),
+        can_edit=_can_edit_meeting(location),
+        week=week,
+        week_start=start,
+        week_end=start + timedelta(days=6),
+        prev_week=(start - timedelta(days=7)).isoformat(),
+        next_week=((start + timedelta(days=7)).isoformat()
+                   if start < this_week else None),
+        in_progress=start == this_week,
+        today=date.today().isoformat(),
+        location=location,
+        locations=LOCATIONS,
+        target_fmt=fmt_time(targets["target_seconds"]),
+        target_pct=targets["target_pct"],
+    )
 
 
 # ---------------------------------------------------------------------------

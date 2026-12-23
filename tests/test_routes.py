@@ -1107,3 +1107,24 @@ def test_no_template_reads_a_dict_method_name_as_a_field():
             if pattern.search(line):
                 offenders.append(f"{path.name}:{n}: {line.strip()}")
     assert not offenders, "\n".join(offenders)
+
+
+@pytest.mark.parametrize("today,this_week,last_week", [
+    ("2026-09-16", ("2026-09-13", "2026-09-16"), ("2026-09-06", "2026-09-12")),
+    ("2026-09-13", ("2026-09-13", "2026-09-13"), ("2026-09-06", "2026-09-12")),
+    ("2026-09-12", ("2026-09-06", "2026-09-12"), ("2026-08-30", "2026-09-05")),
+])
+def test_history_weeks_run_sunday_to_saturday(monkeypatch, today, this_week, last_week):
+    import datetime
+    import app.routes as routes
+
+    class FixedDate(datetime.date):
+        @classmethod
+        def today(cls):
+            return cls.fromisoformat(today)
+
+    monkeypatch.setattr(routes, "date", FixedDate)
+    presets = {p["label"]: (p["from"], p["to"])
+               for p in routes._date_presets(None, None, "2026-01-01", "2026-09-30")}
+    assert presets["This week"] == this_week
+    assert presets["Last week"] == last_week
