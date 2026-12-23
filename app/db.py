@@ -887,22 +887,6 @@ def get_tickets_df(from_date: str = None, to_date: str = None,
     return df
 
 
-def get_longest_tickets(from_date: str, to_date: str, location: str = None,
-                        over_seconds: int = 294, limit: int = 3) -> list:
-    """The slowest tickets in a range that took longer than over_seconds."""
-    _ensure_schema()
-    where, params = _ticket_filters(from_date, to_date, location)
-    sql = f"""
-        SELECT report_date, ticket_name, order_source, items, duration
-          FROM tickets{where} AND duration > ?
-      ORDER BY duration DESC, time_created ASC
-         LIMIT {int(limit)}
-    """
-    with _get_cursor() as cur:
-        cur.execute(_adapt(sql), params + [over_seconds])
-        return [dict(r) for r in cur.fetchall()]
-
-
 # ---------------------------------------------------------------------------
 # Weekly meeting notes
 # ---------------------------------------------------------------------------

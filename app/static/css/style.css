@@ -738,6 +738,7 @@ tr:hover td { background: var(--cream); }
 .meeting-figure .big.ok { color: var(--green); }
 .meeting-figure .big.over { color: var(--red); }
 .meeting-subhead { font-weight: 800; color: var(--green); }
+.meeting-losses summary { cursor: pointer; }
 .meeting-losses { margin: 4px 0 14px; padding-left: 22px; }
 .meeting-losses li { margin-bottom: 6px; }
 .meeting-losses a { color: var(--green); font-weight: 700; }

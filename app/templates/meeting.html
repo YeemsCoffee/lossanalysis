@@ -33,20 +33,25 @@
       <span>{{ '✅' if metrics.met else '❌' }} of tickets done within {{ target_fmt }} · goal {{ target_pct }}%<br>
         {{ "{:,}".format(metrics.on_time) }} of {{ "{:,}".format(metrics.total) }} tickets · {{ metrics.days }} of 7 days have data</span>
     </div>
-    <div class="meeting-subhead">Top 3 losses</div>
+    <div class="meeting-subhead">Top 3 losses <span class="meta">biggest over-target clusters</span></div>
     {% if metrics.losses %}
       <ol class="meeting-losses">
-        {% for t in metrics.losses %}
+        {% for c in metrics.losses %}
           <li>
-            <a href="{{ url_for('main.day', date=t.date, location=location) }}">{{ t.name }}</a>
-            <strong class="duration-cell over">{{ t.duration_fmt }}</strong>
-            <span class="meta">+{{ t.over_by }} over · {{ t.day }} · {{ t.source }}</span>
-            <div class="meta">{{ t['items'] }}</div>
+            <a href="{{ url_for('main.day', date=c.date, location=location) }}">{{ c.day }}, {{ c.start_time }} – {{ c.end_time }}</a>
+            <strong class="duration-cell over">{{ c.ticket_count }} tickets in a row</strong>
+            <span class="meta">avg {{ c.avg_fmt }} · max {{ c.max_fmt }}</span>
+            <details class="meta">
+              <summary>Show tickets</summary>
+              {% for t in c.tickets %}
+                <div>{{ t.time }} · {{ t.name }} · <strong>{{ t.duration_fmt }}</strong> · {{ t['items'] }}</div>
+              {% endfor %}
+            </details>
           </li>
         {% endfor %}
       </ol>
     {% else %}
-      <div class="meta">No tickets went over target this week.</div>
+      <div class="meta">No clusters of 3 or more over-target tickets in a row this week.</div>
     {% endif %}
   {% else %}
     <div class="meta">No ticket data for this week.</div>

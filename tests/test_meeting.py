@@ -37,17 +37,28 @@ def test_metrics_cover_exactly_one_store_week(db):
 
     m = meeting.week_metrics(date(2026, 9, 7), "Gardena", 294, 85)
     assert (m["total"], m["on_time"], m["pct"], m["met"]) == (8, 4, 50.0, False)
-    assert [t["duration_fmt"] for t in m["losses"]] == ["10:01", "10:00", "6:40"]
+    assert [(c["date"], c["ticket_count"]) for c in m["losses"]] == [("2026-09-13", 3)]
     assert (m["longest_fmt"], m["longest_met"], m["past_longest"]) == ("10:01", False, 1)
     assert meeting.week_metrics(date(2026, 8, 3), "Gardena", 294, 85) is None
 
 
-def test_losses_respect_exclusions_and_only_list_misses(db):
-    db.save_day_tickets(WEEK, make_tickets(
-        WEEK, [900, 500, 100], source=["Uber Eats", "Register", "Register"]), "Gardena")
-    db.set_setting(db.EXCLUDED_SOURCES_KEY, "uber")
-    rows = db.get_longest_tickets(WEEK, WEEK, "Gardena", over_seconds=294)
-    assert [r["duration"] for r in rows] == [500]
+def test_losses_are_the_three_biggest_clusters_of_the_week(db):
+    from importlib import reload
+    import app.meeting as meeting
+    reload(meeting)
+    # Cluster sizes by day; the slowest single ticket is in no cluster.
+    days = {"07": [400] * 3, "08": [350] * 6, "09": [500] * 3,
+            "10": [300] * 4, "11": [3000, 100, 100]}
+    for d, durations in days.items():
+        day = f"2026-09-{d}"
+        db.save_day_tickets(day, make_tickets(day, durations), "Gardena")
+    db.save_day_tickets("2026-09-08", make_tickets("2026-09-08", [900] * 9), "Koreatown")
+
+    losses = meeting.week_metrics(date(2026, 9, 7), "Gardena", 294, 85)["losses"]
+    # Ties on size go to the slower cluster.
+    assert [(c["date"][-2:], c["ticket_count"]) for c in losses] == [
+        ("08", 6), ("10", 4), ("09", 3)]
+    assert losses[0]["day"] == "Tuesday, September 8"
 
 
 def test_entries_upsert_per_store_and_week(db):
@@ -65,12 +76,12 @@ def test_page_requires_login(client):
 
 def test_page_shows_every_topic_and_figures(client, sqlite_db):
     from app.meeting import TOPICS
-    sqlite_db.save_day_tickets(WEEK, make_tickets(WEEK, [100, 100, 100, 700]), "Gardena")
+    sqlite_db.save_day_tickets(WEEK, make_tickets(WEEK, [100] * 9 + [700] * 3), "Gardena")
     login(client)
     html = client.get(URL).get_data(as_text=True)
     for t in TOPICS:
         assert f'name="note_{t["key"]}"' in html
-    assert "75.0%" in html and "11:40" in html
+    assert "75.0%" in html and "3 tickets in a row" in html
     assert "No ticket data" in client.get(
         f"/meeting?location=Koreatown&week={WEEK}").get_data(as_text=True)
 

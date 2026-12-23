@@ -8,7 +8,7 @@ because that is what saved notes are stored under.
 
 from datetime import date, timedelta
 
-from .analysis import fmt_date, fmt_time
+from .analysis import find_clusters, fmt_date, fmt_time
 
 # The longest single ticket has its own, looser goal than the everyday target.
 LONGEST_TARGET_SECONDS = 600
@@ -66,7 +66,7 @@ def resolve_week(raw, today=None):
 
 def week_metrics(monday, location, target_seconds, target_pct):
     """Ticket figures for one store's Monday-Sunday week, or None if no data."""
-    from .db import get_daily_summary, get_longest_tickets
+    from .db import get_daily_summary, get_tickets_df
 
     span  = (monday.isoformat(), (monday + timedelta(days=6)).isoformat())
     daily = get_daily_summary(*span, location=location,
@@ -83,17 +83,13 @@ def week_metrics(monday, location, target_seconds, target_pct):
     past_longest = sum(d["over_count"] for d in get_daily_summary(
         *span, location=location, target_seconds=LONGEST_TARGET_SECONDS))
 
-    losses = [{
-        "name":         t["ticket_name"],
-        "source":       t["order_source"],
-        "items":        t["items"],
-        "date":         t["report_date"],
-        "day":          fmt_date(date.fromisoformat(t["report_date"])).split(",")[0],
-        "duration_fmt": fmt_time(t["duration"]),
-        "over_by":      fmt_time(t["duration"] - target_seconds),
-    } for t in get_longest_tickets(*span, location=location,
-                                   over_seconds=target_seconds,
-                                   limit=TOP_LOSSES)]
+    # The same clusters the daily report shows, ranked across the whole week:
+    # most tickets first, then slowest on average.
+    clusters = find_clusters(
+        get_tickets_df(*span, location=location, target_seconds=target_seconds),
+        target_seconds=target_seconds)[:TOP_LOSSES]
+    for c in clusters:
+        c["day"] = fmt_date(date.fromisoformat(c["date"])).rsplit(",", 1)[0]
 
     return {
         "days":          len(daily),
@@ -102,7 +98,7 @@ def week_metrics(monday, location, target_seconds, target_pct):
         "over":          over,
         "pct":           pct,
         "met":           pct >= target_pct,
-        "losses":        losses,
+        "losses":        clusters,
         "longest_fmt":   fmt_time(longest),
         "longest_met":   longest <= LONGEST_TARGET_SECONDS,
         "past_longest":  past_longest,
