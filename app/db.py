@@ -11,7 +11,7 @@ import os
 import sqlite3
 import pandas as pd
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 from contextlib import contextmanager
 
 try:
@@ -204,8 +204,25 @@ def init_db():
 
     # Add location column to existing tables if it doesn't already exist
     _migrate_add_location_columns()
+    _migrate_meeting_weeks_to_sunday()
 
     _schema_ready = True
+
+
+def _migrate_meeting_weeks_to_sunday():
+    """
+    Meeting weeks first ran Monday-Sunday, and notes are filed under the
+    week's first day. Refile any Monday week under the Sunday before it, or
+    those notes would no longer show up. Does nothing once they are moved.
+    """
+    with _get_cursor() as cur:
+        cur.execute("SELECT DISTINCT week_start FROM meeting_entries")
+        for week in [dict(r)["week_start"] for r in cur.fetchall()]:
+            day = datetime.strptime(week, "%Y-%m-%d")
+            if day.weekday() == 0:
+                cur.execute(
+                    _adapt("UPDATE meeting_entries SET week_start = ? WHERE week_start = ?"),
+                    ((day - timedelta(days=1)).strftime("%Y-%m-%d"), week))
 
 
 def _migrate_add_location_columns():

@@ -6,7 +6,7 @@ import pytest
 
 from conftest import login, make_tickets, token_from
 
-WEEK = "2026-09-07"            # a Monday
+WEEK = "2026-09-06"            # a Sunday
 URL  = f"/meeting?location=Gardena&week={WEEK}"
 
 
@@ -19,27 +19,40 @@ def save(client, location="Gardena", week=WEEK, **fields):
 def test_resolve_week():
     from app.meeting import resolve_week
     wed = date(2026, 9, 16)
-    assert resolve_week(None, wed) == date(2026, 9, 7)           # last week
-    assert resolve_week("nonsense", wed) == date(2026, 9, 7)
-    assert resolve_week("2026-09-13", wed) == date(2026, 9, 7)   # Sunday
-    assert resolve_week("2027-01-01", wed) == date(2026, 9, 14)  # capped
+    assert resolve_week(None, wed) == date(2026, 9, 6)           # last week
+    assert resolve_week("nonsense", wed) == date(2026, 9, 6)
+    assert resolve_week("2026-09-06", wed) == date(2026, 9, 6)   # Sunday
+    assert resolve_week("2026-09-12", wed) == date(2026, 9, 6)   # Saturday
+    assert resolve_week("2027-01-01", wed) == date(2026, 9, 13)  # capped
+    # On a Sunday, the week that ended yesterday is the one to review.
+    assert resolve_week(None, date(2026, 9, 13)) == date(2026, 9, 6)
+
+
+def test_monday_weeks_are_refiled_under_sunday(db):
+    db.save_meeting_entries("Gardena", "2026-09-07", {"safety": ("", "old")}, "Ann")
+    db.save_meeting_entries("Gardena", "2026-09-13", {"safety": ("", "new")}, "Ann")
+    db.init_db()
+    db.init_db()
+    assert db.get_meeting_entries("Gardena", "2026-09-06")["safety"]["note"] == "old"
+    assert db.get_meeting_entries("Gardena", "2026-09-07") == {}
+    assert db.get_meeting_entries("Gardena", "2026-09-13")["safety"]["note"] == "new"
 
 
 def test_metrics_cover_exactly_one_store_week(db):
     from importlib import reload
     import app.meeting as meeting
     reload(meeting)
-    db.save_day_tickets("2026-09-06", make_tickets("2026-09-06", [5000]), "Gardena")
-    db.save_day_tickets("2026-09-07", make_tickets("2026-09-07", [100, 294, 295]), "Gardena")
-    db.save_day_tickets("2026-09-13", make_tickets("2026-09-13", [600, 601, 400, 100, 100]), "Gardena")
-    db.save_day_tickets("2026-09-14", make_tickets("2026-09-14", [5000]), "Gardena")
+    db.save_day_tickets("2026-09-05", make_tickets("2026-09-05", [5000]), "Gardena")
+    db.save_day_tickets("2026-09-06", make_tickets("2026-09-06", [100, 294, 295]), "Gardena")
+    db.save_day_tickets("2026-09-12", make_tickets("2026-09-12", [600, 601, 400, 100, 100]), "Gardena")
+    db.save_day_tickets("2026-09-13", make_tickets("2026-09-13", [5000]), "Gardena")
     db.save_day_tickets("2026-09-08", make_tickets("2026-09-08", [5000]), "Koreatown")
 
-    m = meeting.week_metrics(date(2026, 9, 7), "Gardena", 294, 85)
+    m = meeting.week_metrics(date(2026, 9, 6), "Gardena", 294, 85)
     assert (m["total"], m["on_time"], m["pct"], m["met"]) == (8, 4, 50.0, False)
-    assert [(c["date"], c["ticket_count"]) for c in m["losses"]] == [("2026-09-13", 3)]
+    assert [(c["date"], c["ticket_count"]) for c in m["losses"]] == [("2026-09-12", 3)]
     assert (m["longest_fmt"], m["longest_met"], m["past_longest"]) == ("10:01", False, 1)
-    assert meeting.week_metrics(date(2026, 8, 3), "Gardena", 294, 85) is None
+    assert meeting.week_metrics(date(2026, 8, 2), "Gardena", 294, 85) is None
 
 
 def test_losses_are_the_three_biggest_clusters_of_the_week(db):
@@ -54,7 +67,7 @@ def test_losses_are_the_three_biggest_clusters_of_the_week(db):
         db.save_day_tickets(day, make_tickets(day, durations), "Gardena")
     db.save_day_tickets("2026-09-08", make_tickets("2026-09-08", [900] * 9), "Koreatown")
 
-    losses = meeting.week_metrics(date(2026, 9, 7), "Gardena", 294, 85)["losses"]
+    losses = meeting.week_metrics(date(2026, 9, 6), "Gardena", 294, 85)["losses"]
     # Ties on size go to the slower cluster.
     assert [(c["date"][-2:], c["ticket_count"]) for c in losses] == [
         ("08", 6), ("10", 4), ("09", 3)]
@@ -67,7 +80,7 @@ def test_entries_upsert_per_store_and_week(db):
     row = db.get_meeting_entries("Gardena", WEEK)["quality"]
     assert (row["mark"], row["note"], row["updated_by"]) == ("❌", "b", "Bo")
     assert db.get_meeting_entries("Koreatown", WEEK) == {}
-    assert db.get_meeting_entries("Gardena", "2026-09-14") == {}
+    assert db.get_meeting_entries("Gardena", "2026-09-13") == {}
 
 
 def test_page_requires_login(client):

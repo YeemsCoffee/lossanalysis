@@ -48,27 +48,31 @@ AGENDA = [
 TOPICS = [t for group in AGENDA for t in group["topics"]]
 
 
+def week_start_for(day):
+    """The Sunday that starts the meeting week (Sunday-Saturday) holding day."""
+    return day - timedelta(days=(day.weekday() + 1) % 7)
+
+
 def resolve_week(raw, today=None):
     """
-    The Monday of the week to show. Any day in a week selects that week.
+    The Sunday of the week to show. Any day in a week selects that week.
 
     Defaults to last week — the meeting reviews a finished week — and never
     goes past the current one, which has nothing to report on.
     """
-    today       = today or date.today()
-    this_monday = today - timedelta(days=today.weekday())
+    this_week = week_start_for(today or date.today())
     try:
         chosen = date.fromisoformat(raw or "")
     except ValueError:
-        return this_monday - timedelta(days=7)
-    return min(chosen - timedelta(days=chosen.weekday()), this_monday)
+        return this_week - timedelta(days=7)
+    return min(week_start_for(chosen), this_week)
 
 
-def week_metrics(monday, location, target_seconds, target_pct):
-    """Ticket figures for one store's Monday-Sunday week, or None if no data."""
+def week_metrics(start, location, target_seconds, target_pct):
+    """Ticket figures for one store's Sunday-Saturday week, or None if no data."""
     from .db import get_daily_summary, get_tickets_df
 
-    span  = (monday.isoformat(), (monday + timedelta(days=6)).isoformat())
+    span  = (start.isoformat(), (start + timedelta(days=6)).isoformat())
     daily = get_daily_summary(*span, location=location,
                               target_seconds=target_seconds)
     if not daily:

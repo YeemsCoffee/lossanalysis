@@ -721,10 +721,12 @@ def _can_edit_meeting(location):
 @bp.route("/meeting", methods=["GET", "POST"])
 @login_required
 def meeting():
-    from .meeting import AGENDA, changed_entries, resolve_week, week_metrics
+    from .meeting import (
+        AGENDA, changed_entries, resolve_week, week_metrics, week_start_for,
+    )
 
-    monday = resolve_week(request.values.get("week"))
-    week   = monday.isoformat()
+    start  = resolve_week(request.values.get("week"))
+    week   = start.isoformat()
 
     if request.method == "POST":
         location = request.form.get("location", "")
@@ -749,23 +751,23 @@ def meeting():
 
     targets     = get_targets()
     entries     = get_meeting_entries(location, week)
-    this_monday = date.today() - timedelta(days=date.today().weekday())
+    this_week   = week_start_for(date.today())
     return render_template(
         "meeting.html",
         agenda=AGENDA,
         entries=entries,
         last_saved=max(entries.values(), key=lambda e: e["updated_at"],
                        default=None),
-        metrics=week_metrics(monday, location, targets["target_seconds"],
+        metrics=week_metrics(start, location, targets["target_seconds"],
                              targets["target_pct"]),
         can_edit=_can_edit_meeting(location),
         week=week,
-        week_start=monday,
-        week_end=monday + timedelta(days=6),
-        prev_week=(monday - timedelta(days=7)).isoformat(),
-        next_week=((monday + timedelta(days=7)).isoformat()
-                   if monday < this_monday else None),
-        in_progress=monday == this_monday,
+        week_start=start,
+        week_end=start + timedelta(days=6),
+        prev_week=(start - timedelta(days=7)).isoformat(),
+        next_week=((start + timedelta(days=7)).isoformat()
+                   if start < this_week else None),
+        in_progress=start == this_week,
         today=date.today().isoformat(),
         location=location,
         locations=LOCATIONS,
