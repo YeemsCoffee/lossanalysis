@@ -74,6 +74,15 @@ def test_losses_are_the_three_biggest_clusters_of_the_week(db):
     assert losses[0]["day"] == "Tuesday, September 8"
 
 
+def test_longest_ticket_says_when_it_happened(client, sqlite_db):
+    sqlite_db.save_day_tickets("2026-09-08", make_tickets("2026-09-08", [100, 700]), "Gardena")
+    sqlite_db.save_day_tickets("2026-09-10", make_tickets(
+        "2026-09-10", [100, 100, 905], hour=13), "Gardena")
+    login(client)
+    html = client.get(URL).get_data(as_text=True)
+    assert "15:05" in html and "Thursday, September 10, 1:02 PM" in html
+
+
 def test_entries_upsert_per_store_and_week(db):
     db.save_meeting_entries("Gardena", WEEK, {"quality": ("✅", "a")}, "Ann")
     db.save_meeting_entries("Gardena", WEEK, {"quality": ("❌", "b")}, "Bo")

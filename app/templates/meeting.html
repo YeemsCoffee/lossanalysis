@@ -63,6 +63,9 @@
     <div class="meeting-figure">
       <span class="big {{ 'ok' if metrics.longest_met else 'over' }}">{{ metrics.longest_fmt }}</span>
       <span>{{ '✅' if metrics.longest_met else '❌' }}
+        <a href="{{ url_for('main.day', date=metrics.slowest.date, location=location) }}">{{ metrics.slowest.day }}, {{ metrics.slowest.time }}</a>
+        · {{ metrics.slowest.name }} · {{ metrics.slowest.source }}<br>
+        <span class="meta">{{ metrics.slowest['items'] }}</span><br>
         {{ metrics.past_longest }} ticket{{ '' if metrics.past_longest == 1 else 's' }} over 10 min</span>
     </div>
   {% else %}

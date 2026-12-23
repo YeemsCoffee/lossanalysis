@@ -741,7 +741,7 @@ tr:hover td { background: var(--cream); }
 .meeting-losses summary { cursor: pointer; }
 .meeting-losses { margin: 4px 0 14px; padding-left: 22px; }
 .meeting-losses li { margin-bottom: 6px; }
-.meeting-losses a { color: var(--green); font-weight: 700; }
+.meeting-losses a, .meeting-figure a { color: var(--green); font-weight: 700; }
 .meeting-save {
   position: sticky;
   bottom: 0;

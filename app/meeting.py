@@ -8,7 +8,7 @@ because that is what saved notes are stored under.
 
 from datetime import date, timedelta
 
-from .analysis import find_clusters, fmt_date, fmt_time
+from .analysis import find_clusters, fmt_date, fmt_time, top_offenders
 
 # The longest single ticket has its own, looser goal than the everyday target.
 LONGEST_TARGET_SECONDS = 600
@@ -87,13 +87,19 @@ def week_metrics(start, location, target_seconds, target_pct):
     past_longest = sum(d["over_count"] for d in get_daily_summary(
         *span, location=location, target_seconds=LONGEST_TARGET_SECONDS))
 
+    df = get_tickets_df(*span, location=location, target_seconds=target_seconds)
+
+    def day_label(iso):
+        return fmt_date(date.fromisoformat(iso)).rsplit(",", 1)[0]
+
+    slowest = top_offenders(df, n=1, target_seconds=target_seconds)[0]
+    slowest["day"] = day_label(slowest["date"])
+
     # The same clusters the daily report shows, ranked across the whole week:
     # most tickets first, then slowest on average.
-    clusters = find_clusters(
-        get_tickets_df(*span, location=location, target_seconds=target_seconds),
-        target_seconds=target_seconds)[:TOP_LOSSES]
+    clusters = find_clusters(df, target_seconds=target_seconds)[:TOP_LOSSES]
     for c in clusters:
-        c["day"] = fmt_date(date.fromisoformat(c["date"])).rsplit(",", 1)[0]
+        c["day"] = day_label(c["date"])
 
     return {
         "days":          len(daily),
@@ -104,6 +110,7 @@ def week_metrics(start, location, target_seconds, target_pct):
         "met":           pct >= target_pct,
         "losses":        clusters,
         "longest_fmt":   fmt_time(longest),
+        "slowest":       slowest,
         "longest_met":   longest <= LONGEST_TARGET_SECONDS,
         "past_longest":  past_longest,
     }
