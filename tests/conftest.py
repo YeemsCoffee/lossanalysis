@@ -38,6 +38,7 @@ def _fresh_db(database_url, tmp_path):
         cur.execute("DELETE FROM password_reset_tokens")
         cur.execute("DELETE FROM users")
         cur.execute("DELETE FROM settings")
+        cur.execute("DELETE FROM meeting_entries")
     db.init_db()                               # re-seed default settings
     return db
 

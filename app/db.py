@@ -180,6 +180,20 @@ def init_db():
             )
         """)
 
+        # Weekly meeting notes: one row per store, week and agenda topic.
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS meeting_entries (
+                location   TEXT NOT NULL,
+                week_start TEXT NOT NULL,
+                topic      TEXT NOT NULL,
+                mark       TEXT NOT NULL DEFAULT '',
+                note       TEXT NOT NULL DEFAULT '',
+                updated_by TEXT,
+                updated_at TEXT,
+                PRIMARY KEY (location, week_start, topic)
+            )
+        """)
+
         # Seed default settings
         if IS_POSTGRES:
             cur.execute("INSERT INTO settings (key, value) VALUES ('target_seconds', '294') ON CONFLICT DO NOTHING")
@@ -871,6 +885,57 @@ def get_tickets_df(from_date: str = None, to_date: str = None,
     df["source"]         = df["Order Source"].str.strip()
 
     return df
+
+
+def get_longest_tickets(from_date: str, to_date: str, location: str = None,
+                        over_seconds: int = 294, limit: int = 3) -> list:
+    """The slowest tickets in a range that took longer than over_seconds."""
+    _ensure_schema()
+    where, params = _ticket_filters(from_date, to_date, location)
+    sql = f"""
+        SELECT report_date, ticket_name, order_source, items, duration
+          FROM tickets{where} AND duration > ?
+      ORDER BY duration DESC, time_created ASC
+         LIMIT {int(limit)}
+    """
+    with _get_cursor() as cur:
+        cur.execute(_adapt(sql), params + [over_seconds])
+        return [dict(r) for r in cur.fetchall()]
+
+
+# ---------------------------------------------------------------------------
+# Weekly meeting notes
+# ---------------------------------------------------------------------------
+
+def get_meeting_entries(location: str, week_start: str) -> dict:
+    """Saved notes for one store's week, as {topic: row}."""
+    _ensure_schema()
+    with _get_cursor() as cur:
+        cur.execute(_adapt("""
+            SELECT topic, mark, note, updated_by, updated_at
+              FROM meeting_entries
+             WHERE location = ? AND week_start = ?
+        """), (location, week_start))
+        return {dict(r)["topic"]: dict(r) for r in cur.fetchall()}
+
+
+def save_meeting_entries(location: str, week_start: str, entries: dict,
+                         updated_by: str):
+    """Upsert {topic: (mark, note)} for one store's week."""
+    _ensure_schema()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with _get_cursor() as cur:
+        for topic, (mark, note) in entries.items():
+            cur.execute(_adapt("""
+                INSERT INTO meeting_entries
+                    (location, week_start, topic, mark, note, updated_by, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (location, week_start, topic) DO UPDATE SET
+                    mark       = EXCLUDED.mark,
+                    note       = EXCLUDED.note,
+                    updated_by = EXCLUDED.updated_by,
+                    updated_at = EXCLUDED.updated_at
+            """), (location, week_start, topic, mark, note, updated_by, now))
 
 
 def get_known_order_sources() -> list:
