@@ -8,6 +8,7 @@ from .analysis import (
     parse_report, analyze_df, drop_excluded_items,
     fmt_time, fmt_hour,
 )
+from .meeting import week_start_for
 from .db import (
     save_day_tickets, get_tickets_df, get_date_bounds, get_distinct_dates,
     get_daily_summary, get_source_daily_summary, get_hourly_daily_summary,
@@ -286,18 +287,18 @@ def _date_presets(from_date, to_date, earliest, latest):
     label lies. A preset covering days with no tickets lands on the empty
     state, which keeps the picker on screen so the next one is one click away.
 
-    "This week" runs Monday to today, matching how a week is talked about in
-    the store rather than a rolling seven days.
+    "This week" runs Sunday to today, the same week the Meeting page uses,
+    rather than a rolling seven days.
     """
     today     = date.today()
     yesterday = today - timedelta(days=1)
-    monday    = today - timedelta(days=today.weekday())
+    sunday    = week_start_for(today)
 
     ranges = [
         ("Today",        today,                     today),
         ("Yesterday",    yesterday,                 yesterday),
-        ("This week",    monday,                    today),
-        ("Last week",    monday - timedelta(days=7), monday - timedelta(days=1)),
+        ("This week",    sunday,                    today),
+        ("Last week",    sunday - timedelta(days=7), sunday - timedelta(days=1)),
         ("Month to date", today.replace(day=1),      today),
         ("Last 30 days", today - timedelta(days=29), today),
         # Not "All": the location tabs directly above already have an All.
