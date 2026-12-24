@@ -250,6 +250,24 @@ scratch database:
 TEST_DATABASE_URL=postgresql://user@localhost/lossanalysis_test pytest
 ```
 
+## Updating dependencies
+
+`requirements.in` lists what the app needs; `requirements.txt` pins the exact
+versions that get deployed. To move to newer versions, regenerate and re-test:
+
+```bash
+uv pip compile requirements.in --universal --python-version 3.9 --upgrade -o requirements.txt
+```
+
+## Security notes
+
+- Ten failed sign-ins lock that email out for 15 minutes; resetting the
+  password unlocks it. Disabling an account or changing its password signs it
+  out everywhere.
+- The content security policy (`app/security.py`) blocks inline event handlers.
+  Use `data-href` / `data-confirm` (see `static/js/app.js`), and give any inline
+  `<script>` the attribute `nonce="{{ csp_nonce() }}"`.
+
 ## Replacing the logo
 
 The header logo is an SVG approximation. To use the real Yeems Coffee logo:

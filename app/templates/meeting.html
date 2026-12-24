@@ -128,7 +128,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
   // Grow each box to fit its notes, and warn before leaving unsaved ones.
   const form = document.getElementById('meeting-form');
   const fit = el => { el.style.height = 'auto'; el.style.height = (el.scrollHeight + 4) + 'px'; };

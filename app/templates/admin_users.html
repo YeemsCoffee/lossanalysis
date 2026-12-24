@@ -12,6 +12,7 @@
   <h2>📍 Assign Historical Data to a Location</h2>
   <div class="section-sub">Use this to tag existing ticket data that was uploaded before location support was added.</div>
   <form method="post" action="{{ url_for('main.admin_assign_location') }}"
+        data-confirm="Assign all matching tickets to this location?"
         style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <select class="field-input" name="location" required
@@ -26,8 +27,7 @@
       Overwrite already-assigned tickets too
     </label>
     <button type="submit" class="btn"
-            style="width:auto; display:inline-block; padding:10px 24px; background:var(--amber);"
-            onclick="return confirm('Assign all matching tickets to this location?')">
+            style="width:auto; display:inline-block; padding:10px 24px; background:var(--amber);">
       Assign
     </button>
   </form>
@@ -51,7 +51,7 @@
     </div>
     <div class="field-group" style="margin:0;">
       <label class="field-label">Temporary Password</label>
-      <input class="field-input" type="text" name="password" required placeholder="They should change this">
+      <input class="field-input" type="text" name="password" required minlength="8" placeholder="At least 8 characters">
     </div>
     <div class="field-group" style="margin:0;">
       <label class="field-label">Location</label>
@@ -138,13 +138,13 @@
               {% if u.id != current_user.id %}
                 <form method="post"
                       action="{{ url_for('main.admin_toggle_user', user_id=u.id) }}"
+                      {% if u.is_active %}data-confirm="Disable {{ u.name }}'s account?"{% endif %}
                       style="display:inline;">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   {% if u.is_active %}
                     <input type="hidden" name="action" value="disable">
                     <button type="submit"
-                            style="background:none;border:1px solid var(--red);color:var(--red);padding:4px 12px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;"
-                            onclick="return confirm('Disable {{ u.name }}\'s account?')">
+                            style="background:none;border:1px solid var(--red);color:var(--red);padding:4px 12px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">
                       Disable
                     </button>
                   {% else %}

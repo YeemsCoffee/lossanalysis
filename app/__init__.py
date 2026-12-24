@@ -1,3 +1,4 @@
+import hmac
 import os
 from flask import Flask, flash, redirect, request, url_for
 from flask_login import LoginManager
@@ -75,9 +76,16 @@ def create_app():
     @login_manager.user_loader
     def load_user(user_id):
         try:
-            return get_user_by_id(int(user_id))
+            uid, _, stamp = user_id.partition(":")
+            user = get_user_by_id(int(uid))
         except Exception:
             return None
+        # Checked on every request, so disabling an account or changing its
+        # password ends the sessions already open, not just future sign-ins.
+        if user and user.is_active and hmac.compare_digest(
+                stamp, user.session_stamp()):
+            return user
+        return None
 
     # Initialise DB tables and seed first admin if configured
     with app.app_context():
@@ -86,6 +94,10 @@ def create_app():
             seed_admin_if_needed()
         except Exception as e:
             app.logger.warning(f"DB init warning: {e}")
+
+    from .security import add_security_headers, csp_nonce
+    app.after_request(add_security_headers)
+    app.jinja_env.globals["csp_nonce"] = csp_nonce
 
     from .routes import bp
     app.register_blueprint(bp)

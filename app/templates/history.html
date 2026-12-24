@@ -2,7 +2,7 @@
 {% block title %}History · Yeems Coffee{% endblock %}
 
 {% block head_extra %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="{{ url_for('static', filename='vendor/plotly-2.35.2.min.js') }}"></script>
 {% endblock %}
 
 {% block content %}
@@ -174,7 +174,7 @@
       </thead>
       <tbody>
         {% for r in rows %}
-          <tr style="cursor:pointer;" onclick="window.location='{{ url_for('main.day', date=r.report_date, **({'location': location} if location else {})) }}'">
+          <tr style="cursor:pointer;" data-href="{{ url_for('main.day', date=r.report_date, **({'location': location} if location else {})) }}">
             <td><strong style="color:var(--green);">{{ r.report_date }}</strong></td>
             <td>{{ r.total_tickets }}</td>
             <td style="color:var(--green); font-weight:700;">{{ r.on_time_count }}</td>
@@ -204,7 +204,7 @@
 
 {% block scripts %}
 {% if charts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
   const cfg = { responsive: true, displayModeBar: false };
   const layout = (extra = {}) => Object.assign({
     margin: { l: 60, r: 20, t: 10, b: 60 },

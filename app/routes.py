@@ -2,13 +2,16 @@ from flask import (
     Blueprint, render_template, request, redirect, url_for, flash, abort
 )
 from flask_login import login_required, login_user, logout_user, current_user
-from werkzeug.security import check_password_hash
 
 from .analysis import (
     parse_report, analyze_df, drop_excluded_items,
     fmt_time, fmt_hour,
 )
 from .meeting import week_start_for
+from .security import (
+    LOGIN_WINDOW_MINUTES, MAX_FAILED_LOGINS, MIN_PASSWORD_LENGTH,
+    safe_next, verify_login,
+)
 from .db import (
     save_day_tickets, get_tickets_df, get_date_bounds, get_distinct_dates,
     get_daily_summary, get_source_daily_summary, get_hourly_daily_summary,
@@ -23,6 +26,7 @@ from .db import (
     get_excluded_ticket_summary, get_known_order_sources,
     EXCLUDED_ITEMS_KEY, EXCLUDED_SOURCES_KEY,
     get_meeting_entries, save_meeting_entries,
+    record_failed_login, count_failed_logins, clear_failed_logins,
 )
 import io
 import json
@@ -76,13 +80,22 @@ def login():
         password = request.form.get("password", "")
         remember = bool(request.form.get("remember"))
 
+        # Same answer whether or not the account exists.
+        if count_failed_logins(email, LOGIN_WINDOW_MINUTES) >= MAX_FAILED_LOGINS:
+            flash(f"Too many failed sign-ins for this email. Wait "
+                  f"{LOGIN_WINDOW_MINUTES} minutes, or reset your password.",
+                  "error")
+            return render_template("login.html"), 429
+
         user = get_user_by_email(email)
-        if user and user.is_active and check_password_hash(user.password_hash, password):
+        if verify_login(user, password):
+            clear_failed_logins(email)
             login_user(user, remember=remember)
             update_last_login(user.id)
-            next_page = request.args.get("next")
-            return redirect(next_page or url_for("main.index"))
+            return redirect(safe_next(request.args.get("next"),
+                                      url_for("main.index")))
 
+        record_failed_login(email, LOGIN_WINDOW_MINUTES)
         flash("Invalid email or password.", "error")
 
     return render_template("login.html")
@@ -134,8 +147,9 @@ def reset_password(token):
         password = request.form.get("password", "")
         confirm  = request.form.get("confirm", "")
 
-        if len(password) < 8:
-            flash("Password must be at least 8 characters.", "error")
+        if len(password) < MIN_PASSWORD_LENGTH:
+            flash(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.",
+                  "error")
             return render_template("reset_password.html", token=token)
         if password != confirm:
             flash("Passwords don't match.", "error")
@@ -807,6 +821,9 @@ def admin_create_user():
     if not email or not name or not password:
         flash("Email, name, and password are all required.", "error")
         return redirect(url_for("main.admin_users"))
+    if len(password) < MIN_PASSWORD_LENGTH:
+        flash(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.", "error")
+        return redirect(url_for("main.admin_users"))
 
     try:
         create_user(email, name, password, is_admin=is_admin, location=location)
@@ -877,7 +894,7 @@ def admin_sync():
     _require_admin()
     from .square_sync import sync_recent
 
-    back = request.form.get("next") or url_for("main.index")
+    back = safe_next(request.form.get("next"), url_for("main.index"))
     dry  = request.form.get("dry_run") == "1"
 
     if not os.environ.get("SQUARE_ACCESS_TOKEN"):

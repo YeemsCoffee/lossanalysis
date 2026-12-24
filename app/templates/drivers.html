@@ -2,7 +2,7 @@
 {% block title %}Loss Drivers · Yeems Coffee{% endblock %}
 
 {% block head_extra %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="{{ url_for('static', filename='vendor/plotly-2.35.2.min.js') }}"></script>
 {% endblock %}
 
 {% block content %}
@@ -196,7 +196,7 @@
 
 {% block scripts %}
 {% if charts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
   const cfg = { responsive: true, displayModeBar: false };
   const baseLayout = (extra = {}) => Object.assign({
     margin: { l: 55, r: 20, t: 10, b: 50 },

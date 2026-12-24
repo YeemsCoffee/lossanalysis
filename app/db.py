@@ -6,9 +6,11 @@ Database layer.
 All SQL is written with ? placeholders; _adapt() converts to %s for Postgres.
 """
 
+import hashlib
 import json
 import os
 import sqlite3
+import time
 import pandas as pd
 from pathlib import Path
 from datetime import datetime, timedelta
@@ -179,6 +181,16 @@ def init_db():
                 value TEXT NOT NULL
             )
         """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS failed_logins (
+                email TEXT   NOT NULL,
+                at    BIGINT NOT NULL
+            )
+        """)
+        cur.execute(
+            "CREATE INDEX IF NOT EXISTS idx_failed_logins ON failed_logins(email, at)"
+        )
 
         # Weekly meeting notes: one row per store, week and agenda topic.
         cur.execute("""
@@ -351,8 +363,12 @@ class User:
     def is_anonymous(self):
         return False
 
+    def session_stamp(self):
+        """Changes whenever the password does, which is what ends sessions."""
+        return hashlib.sha256(self.password_hash.encode()).hexdigest()[:32]
+
     def get_id(self):
-        return str(self.id)
+        return f"{self.id}:{self.session_stamp()}"
 
     # --- Factory ---
     @classmethod
@@ -428,10 +444,42 @@ def list_users():
 
 
 def update_user_password(user_id: int, new_password: str):
+    """Set a password, cancelling every reset link and login lock it had."""
     from werkzeug.security import generate_password_hash
     with _get_cursor() as cur:
         cur.execute(_adapt("UPDATE users SET password_hash = ? WHERE id = ?"),
                     (generate_password_hash(new_password), user_id))
+        cur.execute(_adapt("UPDATE password_reset_tokens SET used = 1 WHERE user_id = ?"),
+                    (user_id,))
+        cur.execute(_adapt("DELETE FROM failed_logins WHERE email ="
+                           " (SELECT email FROM users WHERE id = ?)"), (user_id,))
+
+
+# ---------------------------------------------------------------------------
+# Failed logins (kept in the database so every worker sees the same count)
+# ---------------------------------------------------------------------------
+
+def record_failed_login(email: str, window_minutes: int):
+    now = int(time.time())
+    with _get_cursor() as cur:
+        cur.execute(_adapt("DELETE FROM failed_logins WHERE at <= ?"),
+                    (now - window_minutes * 60,))
+        cur.execute(_adapt("INSERT INTO failed_logins (email, at) VALUES (?, ?)"),
+                    (email[:254], now))
+
+
+def count_failed_logins(email: str, window_minutes: int) -> int:
+    with _get_cursor() as cur:
+        cur.execute(_adapt("SELECT COUNT(*) AS n FROM failed_logins"
+                           " WHERE email = ? AND at > ?"),
+                    (email[:254], int(time.time()) - window_minutes * 60))
+        return int(dict(cur.fetchone())["n"])
+
+
+def clear_failed_logins(email: str):
+    with _get_cursor() as cur:
+        cur.execute(_adapt("DELETE FROM failed_logins WHERE email = ?"),
+                    (email[:254],))
 
 
 # ---------------------------------------------------------------------------

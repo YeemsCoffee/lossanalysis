@@ -2,7 +2,7 @@
 {% block title %}Trends · Yeems Coffee{% endblock %}
 
 {% block head_extra %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="{{ url_for('static', filename='vendor/plotly-2.35.2.min.js') }}"></script>
 {% endblock %}
 
 {% block content %}
@@ -104,7 +104,7 @@
       <tbody>
         {% for m in trend.table %}
           <tr style="cursor:pointer;"
-              onclick="window.location='{{ url_for('main.history', **dict({'from': m['from'], 'to': m.to}, **({'location': location} if location else {}))) }}'">
+              data-href="{{ url_for('main.history', **dict({'from': m['from'], 'to': m.to}, **({'location': location} if location else {}))) }}">
             <td>
               <strong style="color:var(--green);">{{ m.label }}</strong>
               {% if m.to_date %}<span style="font-size:11px; color:var(--gray); font-weight:700;"> TO DATE</span>{% endif %}
@@ -138,7 +138,7 @@
 
 {% block scripts %}
 {% if charts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
   const cfg = { responsive: true, displayModeBar: false };
   const layout = (extra = {}) => Object.assign({
     margin: { l: 60, r: 20, t: 10, b: 60 },
